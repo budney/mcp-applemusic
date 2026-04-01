@@ -11,6 +11,7 @@ from mcp_applemusic import (
     itunes_list_playlists,
     itunes_play_song,
     itunes_search,
+    itunes_set_track_metadata,
 )
 
 
@@ -95,6 +96,8 @@ def test_check_applescript_str_rejects_carriage_return():
     pytest.param(lambda s, _: itunes_create_playlist(s, "Hey Jude"),         id="create_playlist_name"),
     pytest.param(lambda s, _: itunes_create_playlist("Good Name", s),        id="create_playlist_song"),
     pytest.param(lambda s, p: itunes_export_playlist(s, str(p / "out.csv")), id="export_name"),
+    pytest.param(lambda s, _: itunes_set_track_metadata(s, artist="x"),         id="set_metadata_name"),
+    pytest.param(lambda s, _: itunes_set_track_metadata("Hey Jude", artist=s),  id="set_metadata_artist"),
 ])
 def test_injection_rejected(bad_str, call, tmp_path):
     with patch.object(mcp_applemusic, "run_applescript") as mock_as:
@@ -281,3 +284,58 @@ def test_export_fails_early_on_unwritable_directory(tmp_path):
     assert result.startswith("Error:")
     mock_as.assert_not_called()
     assert not os.path.exists(dest)
+
+
+# ---------------------------------------------------------------------------
+# itunes_set_track_metadata
+# ---------------------------------------------------------------------------
+
+def test_set_track_metadata_no_fields_does_not_call_applescript():
+    with patch.object(mcp_applemusic, "run_applescript") as mock_as:
+        result = itunes_set_track_metadata("Hey Jude")
+    assert result == "No fields to update."
+    mock_as.assert_not_called()
+
+
+def test_set_track_metadata_new_name_displays_as_name():
+    with patch.object(mcp_applemusic, "run_applescript", return_value=""):
+        result = itunes_set_track_metadata("Hey Jude", new_name="Hey Jude (Remastered)")
+    assert result == 'Updated name for track "Hey Jude".'
+
+
+def test_set_track_metadata_album_artist_displays_as_album_artist():
+    with patch.object(mcp_applemusic, "run_applescript", return_value=""):
+        result = itunes_set_track_metadata("Hey Jude", album_artist="The Beatles")
+    assert result == 'Updated album artist for track "Hey Jude".'
+
+
+def test_set_track_metadata_composer_and_genre():
+    with patch.object(mcp_applemusic, "run_applescript", return_value=""):
+        result = itunes_set_track_metadata("Hey Jude", composer="Lennon-McCartney", genre="Rock")
+    assert result == 'Updated composer, genre for track "Hey Jude".'
+
+
+def test_set_track_metadata_multiple_fields():
+    with patch.object(mcp_applemusic, "run_applescript", return_value=""):
+        result = itunes_set_track_metadata(
+            "Hey Jude", new_name="Hey Jude (Remastered)", artist="The Beatles", album="Past Masters", year=1968
+        )
+    assert result == 'Updated name, artist, album, year for track "Hey Jude".'
+
+
+def test_set_track_metadata_clear_string_field():
+    with patch.object(mcp_applemusic, "run_applescript", return_value=""):
+        result = itunes_set_track_metadata("Hey Jude", comment="")
+    assert result == 'Updated comment for track "Hey Jude".'
+
+
+def test_set_track_metadata_clear_year():
+    with patch.object(mcp_applemusic, "run_applescript", return_value=""):
+        result = itunes_set_track_metadata("Hey Jude", year=0)
+    assert result == 'Updated year for track "Hey Jude".'
+
+
+def test_set_track_metadata_propagates_applescript_error():
+    with patch.object(mcp_applemusic, "run_applescript", return_value="Error: Can't get track"):
+        result = itunes_set_track_metadata("Nonexistent", artist="Nobody")
+    assert result == "Error: Can't get track"

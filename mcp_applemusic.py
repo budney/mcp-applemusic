@@ -287,6 +287,68 @@ end tell'''
     return msg
 
 
+@mcp.tool()
+def itunes_set_track_metadata(
+    name: str,
+    new_name: str | None = None,
+    artist: str | None = None,
+    album: str | None = None,
+    album_artist: str | None = None,
+    composer: str | None = None,
+    genre: str | None = None,
+    comment: str | None = None,
+    year: int | None = None,
+) -> str:
+    """
+    Set metadata fields on the first track in the Library whose name exactly matches 'name'.
+    Only fields you provide are changed; omitted fields are left as-is.
+    Pass an empty string ("") to clear a string field; pass 0 to clear year.
+    Returns a confirmation listing the fields that were updated.
+    """
+    if err := _check_applescript_str(name, "name"):
+        return err
+
+    # (error label, value, AppleScript property); as_prop also used as the display name
+    str_fields = [
+        ("new_name",     new_name,     "name"),
+        ("artist",       artist,       "artist"),
+        ("album",        album,        "album"),
+        ("album_artist", album_artist, "album artist"),
+        ("composer",     composer,     "composer"),
+        ("genre",        genre,        "genre"),
+        ("comment",      comment,      "comment"),
+    ]
+
+    statements = []
+    updated = []
+
+    for label, value, as_prop in str_fields:
+        if value is None:
+            continue
+        if err := _check_applescript_str(value, label):
+            return err
+        statements.append(f'set {as_prop} of theTrack to "{value}"')
+        updated.append(as_prop)
+
+    if year is not None:
+        statements.append(f"set year of theTrack to {year}")
+        updated.append("year")
+
+    if not statements:
+        return "No fields to update."
+
+    set_block = "\n    ".join(statements)
+    script = f"""tell application "Music"
+    set theTrack to first track of playlist "Library" whose name is "{name}"
+    {set_block}
+end tell"""
+
+    result = run_applescript(script)
+    if result.startswith("Error:"):
+        return result
+    return f'Updated {", ".join(updated)} for track "{name}".'
+
+
 def main():
     mcp.run()
 
